@@ -19,6 +19,7 @@
 		>
 		<a class="card" href={resolve('/[diary]/settings', { diary: diaryId() })}>{t.settings.title}</a>
 	{/if}
+	<a class="card" href={resolve('/[diary]/calendar', { diary: diaryId() })}>{t.calendar.title}</a>
 	<a class="card" href={resolve('/[diary]/diary', { diary: diaryId() })}
 		>{t.diary.menu(data.requiresLogin, data.diary.role === 'owner')}</a
 	>

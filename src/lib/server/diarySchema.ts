@@ -200,6 +200,32 @@ const EVENT_TYPES = `
 	END;
 `;
 
+const REMINDERS = `
+	CREATE TABLE reminders (
+		id INTEGER PRIMARY KEY,
+		type_id INTEGER NOT NULL REFERENCES event_types(id),
+		due TEXT NOT NULL,
+		due_time TEXT CHECK (due_time GLOB '[0-2][0-9]:[0-5][0-9]' AND due_time < '24:00'),
+		note TEXT NOT NULL DEFAULT '',
+		created_at TEXT NOT NULL DEFAULT (datetime('now'))
+	);
+	CREATE INDEX reminders_due ON reminders(due, due_time);
+	CREATE INDEX reminders_type ON reminders(type_id);
+
+	CREATE TABLE reminder_objects (
+		reminder_id INTEGER NOT NULL REFERENCES reminders(id) ON DELETE CASCADE,
+		object_id INTEGER NOT NULL REFERENCES objects(id) ON DELETE CASCADE,
+		PRIMARY KEY (reminder_id, object_id)
+	);
+	CREATE INDEX reminder_objects_object ON reminder_objects(object_id, reminder_id);
+
+	CREATE TRIGGER reminders_without_objects AFTER DELETE ON reminder_objects
+	WHEN NOT EXISTS (SELECT 1 FROM reminder_objects WHERE reminder_id = old.reminder_id)
+	BEGIN
+		DELETE FROM reminders WHERE id = old.reminder_id;
+	END;
+`;
+
 const OVERVIEW_COLUMNS = `
 	CREATE TABLE overview_columns (
 		id INTEGER PRIMARY KEY,
@@ -215,7 +241,7 @@ const OVERVIEW_COLUMNS = `
 `;
 
 export const DIARY_SCHEMA: Schema = {
-	version: 16,
+	version: 17,
 	create: `
 	CREATE TABLE files (
 		id TEXT PRIMARY KEY,
@@ -247,6 +273,8 @@ export const DIARY_SCHEMA: Schema = {
 	);
 
 	${OVERVIEW_COLUMNS}
+
+	${REMINDERS}
 	`,
 	migrations: {
 		13: `
@@ -350,7 +378,8 @@ export const DIARY_SCHEMA: Schema = {
 		DROP TABLE unit_moves;
 		ALTER TABLE unit_moves_16 RENAME TO unit_moves;
 		${UNIT_MOVES_INDEXES}
-		`
+		`,
+		17: REMINDERS
 	}
 };
 

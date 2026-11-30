@@ -5,7 +5,14 @@ import { config } from './config.ts';
 import type { Db } from './db.ts';
 import { openDiary } from './diarySchema.ts';
 import { deleteFiles } from './files.ts';
-import { deleteDiary, diaryFile, memberDiary, registry, type DiaryInfo } from './registry.ts';
+import {
+	calendarFeedDiary,
+	deleteDiary,
+	diaryFile,
+	memberDiary,
+	registry,
+	type DiaryInfo
+} from './registry.ts';
 
 export function currentDiary(): DiaryInfo {
 	const { params, locals } = getRequestEvent();
@@ -23,14 +30,23 @@ export function requireOwner(): DiaryInfo {
 
 const open = new Map<string, Db>();
 
-export function db(): Db {
-	const { id } = currentDiary();
+function opened(id: string): Db {
 	let diary = open.get(id);
 	if (!diary) {
 		diary = openDiary(diaryFile(config.dbDir, id));
 		open.set(id, diary);
 	}
 	return diary;
+}
+
+export function db(): Db {
+	return opened(currentDiary().id);
+}
+
+/** The diary a calendar feed's address opens, while its user may read it. */
+export function feedDiary(token: string) {
+	const found = calendarFeedDiary(registry(), token);
+	return found && { ...found, db: opened(found.diary.id) };
 }
 
 export function diaryContents(): { objects: number; events: number; files: number } {

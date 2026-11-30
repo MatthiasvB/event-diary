@@ -5,10 +5,15 @@ import { describe, expect, it, vi } from 'vitest';
 import { openDiary } from './diarySchema.ts';
 import {
 	acceptInvite,
+	calendarFeedDiary,
+	createCalendarFeed,
 	createDiary,
+	deleteCalendarFeed,
+	setCalendarAlarm,
 	createInvite,
 	deleteDiary,
 	diaryFile,
+	calendarFeed,
 	inviteInfo,
 	memberDiary,
 	members,
@@ -114,5 +119,42 @@ describe('sharing', () => {
 		} finally {
 			fs.rmSync(dbDir, { recursive: true, force: true });
 		}
+	});
+});
+
+describe('calendar feeds', () => {
+	it('open a diary for one address per user, while they may read it', () => {
+		const reg = openRegistry(':memory:');
+		const id = createDiary(reg, 'Orchideen', 'objects', 'alice');
+		const bob = createInvite(reg, id, 'viewer', 'alice');
+		acceptInvite(reg, bob, 'bob');
+
+		const first = createCalendarFeed(reg, id, 'bob');
+		expect(calendarFeedDiary(reg, first)).toMatchObject({
+			diary: { id, role: 'viewer' },
+			feed: { alarmTime: '09:00' }
+		});
+		setCalendarAlarm(reg, id, 'bob', '07:30');
+		const second = createCalendarFeed(reg, id, 'bob');
+		expect(calendarFeedDiary(reg, first)).toBeUndefined();
+		expect(calendarFeedDiary(reg, second)).toMatchObject({
+			diary: { id },
+			feed: { alarmTime: '07:30' }
+		});
+		expect(calendarFeed(reg, id, 'bob')).toEqual({ alarmTime: '07:30' });
+		expect(calendarFeed(reg, id, 'alice')).toBeUndefined();
+		expect(() => setCalendarAlarm(reg, id, 'bob', '25:00')).toThrow(/CHECK/);
+
+		removeMember(reg, id, 'bob');
+		expect(calendarFeedDiary(reg, second)).toBeUndefined();
+
+		const own = createCalendarFeed(reg, id, 'alice');
+		deleteCalendarFeed(reg, id, 'alice');
+		expect(calendarFeedDiary(reg, own)).toBeUndefined();
+	});
+
+	it('keep the name "calendar" free for their addresses', () => {
+		const reg = openRegistry(':memory:');
+		expect(createDiary(reg, 'Calendar', 'objects', 'a')).toBe('calendar-2');
 	});
 });

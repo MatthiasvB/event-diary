@@ -50,6 +50,28 @@ It is mobile first, installable as a PWA on the phone's home screen, and has a G
   _Wiederholen_ (repeat) on every event.
   The order of the properties is set once for the whole diary under _Mehr →
   Einstellungen_. Names not placed there follow alphabetically.
+- **Erinnerungen** (reminders): a planned event with an event type, a due date and a note,
+  e.g. _Zurückstellen_ six weeks after an orchid went into its rest period. The due date is a
+  day (`2026-09-14`), a time (`2026-09-14 18:00`), or a span from now: `1mo 3d 6h` is in
+  one month, three days and six hours. The units are `y` years, `mo` months, `w` weeks, `d`
+  days, `h` hours and `m` (or `min`) minutes. A span with hours or minutes gets a time.
+  Otherwise the reminder is due on that day. Set one on an object's
+  page (_+ Erinnerung_), or while recording an event, for that event's objects. Due and
+  upcoming reminders are listed at the top of the start page, and each object's page lists
+  its own under _Geplant_. _Erledigt …_ opens the event form prefilled from the reminder.
+  Saving it records the event and removes the reminder for the objects it was recorded
+  for, so one for several objects can be completed one by one. The form can set the next
+  reminder right away (_Erneut erinnern_). _Verschieben_ moves the date for all of the
+  reminder's objects. _Verwerfen_ removes the reminder for that object only.
+- **Kalender abonnieren** (_Mehr_): a private address for the phone's calendar app, so it
+  shows the diary's reminders and raises an alarm: at their time, or for reminders due on a
+  day, at a time of day chosen on that page (09:00 unless changed). On an iPhone, add
+  it under Settings → Calendar → Accounts → Add Subscribed Calendar, or open the
+  `webcal://` link. On Android, use an app like ICSx⁵. Google Calendar refreshes subscribed
+  calendars only every few hours to once a day. The calendar app polls the address itself,
+  so the server needs nothing running in between. Anyone with the address can read the
+  reminders. Each user has one address per diary, viewers too. A new address replaces the
+  old one, and removing a member ends theirs.
 - **Ereignisse**: all events, filtered by object, type, category and date range.
 - **Mehr → Daten pflegen**: rename or merge values (categories, event types, field names,
   values). Similar spellings are listed automatically ("Catleya" → "Cattleya"). A field
@@ -258,7 +280,7 @@ To add one (e.g. trusting a proxy header), implement `AuthBackend` and register 
 ```
 <dataDir>/
 ├── db/                        live databases (+ -wal/-shm); don't back up directly
-│   ├── registry.sqlite        diaries, memberships, sessions
+│   ├── registry.sqlite        diaries, memberships, sessions, calendar feeds
 │   └── diaries/<id>.sqlite    one per diary
 ├── photos/<uuid>.<ext>        attachments of all diaries (photos, videos, documents),
 │                              written once                                   ← back up

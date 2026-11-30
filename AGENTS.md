@@ -114,8 +114,8 @@ Before calling work done:
   (`IDLE_TIMEOUT`). Nothing may keep the process alive between requests (no intervals, no
   background workers, no unfinished requests).
 - One SQLite database per diary (`db/diaries/<id>.sqlite`) plus `db/registry.sqlite` for
-  diaries, members, invites and sessions. Diary data is reached only through `db()` in
-  `src/lib/server/diary.ts`, which checks membership.
+  diaries, members, invites, sessions and calendar feeds. Diary data is reached only through
+  `db()` or `feedDiary()` in `src/lib/server/diary.ts`, which check membership.
 - Schemas live in `DIARY_SCHEMA` (`src/lib/server/diarySchema.ts`) and `REGISTRY_SCHEMA`
   (`src/lib/server/registry.ts`). A schema change updates `create` to the full current schema,
   adds `migrations[version]` and bumps `version`. A migration is SQL, or a function for data
@@ -127,7 +127,7 @@ Before calling work done:
   app's `init` hook runs the same `migrateAll` before its first request. `openDb` only
   creates new databases and refuses any other version.
 - Every change to a diary is a POST under `/[diary]/`. `hooks.server.ts` rejects those for
-  viewers. Never add a mutating GET or a mutating route outside `/[diary]/`.
+  viewers, except on the user's own calendar feed (`/[diary]/calendar`). Never add a mutating GET or a mutating route outside `/[diary]/`.
 - Attachments are written once to `photos/` and never modified. Only types that `servesInline`
   allows are shown in the browser. Everything else is a download.
 - The UI is German and mobile first. Every UI string lives in `src/lib/i18n.ts`. Code,

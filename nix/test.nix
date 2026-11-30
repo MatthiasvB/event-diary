@@ -242,6 +242,12 @@ in
 
         add_object = f"-F name=Geteilt -F active=on '{base}{diary}/objects/new?/save'"
         assert status(f"{headers} -H 'Cookie: session={bob}' {add_object}") == "403", "viewers can't write"
+
+        page = machine.succeed(f"curl -sf {headers} -H 'Cookie: session={bob}' -F go=1 '{base}{diary}/calendar?/create'")
+        m = re.search(r"/calendar/[A-Za-z0-9_-]{43}\.ics", page)
+        assert m, "viewers can subscribe to the diary's reminders"
+        feed = f"{base}{m.group(0)}"
+        assert "BEGIN:VCALENDAR" in machine.succeed(f"curl -sf '{feed}'"), "calendar apps read it without a session"
         assert status(f"{alice} -F username=bob -F role=editor '{base}{diary}/diary?/setRole'") == "200"
         assert status(f"{headers} -H 'Cookie: session={bob}' {add_object}") == "303", "editors can"
         assert status(f"{headers} -H 'Cookie: session={bob}' -F name=Meins '{base}{diary}/diary?/rename'") == "403", "only the owner manages the diary"
@@ -260,6 +266,7 @@ in
 
         machine.succeed(f"curl -sf {alice} -F username=bob '{base}{diary}/diary?/remove'")
         assert status(f"-H 'Cookie: session={bob}' {base}{diary}") == "404", "removed members lose access at once"
+        assert status(f"'{feed}'") == "404", "and their calendar feed with it"
 
     with subtest("deleting a diary"):
         assert location(f"{alice} -F go=1 '{base}{diary}/diary?/delete'").endswith("/?choose=1")

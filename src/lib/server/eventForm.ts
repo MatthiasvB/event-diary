@@ -9,6 +9,12 @@ import { getFieldKinds, learnChoices, propertyKeys, type ChosenName } from './fi
 import { deleteFiles, FILE_ID, filesExist } from './files.ts';
 import { resolveTargets } from './objects.ts';
 import { savedUnlessRefused, type Refusal } from './refusals.ts';
+import {
+	createReminder,
+	dropFromReminder,
+	parseReminder,
+	type ReminderInput
+} from './reminders.ts';
 import { parseMove, type MoveDraft } from '../domain/unitLedger.ts';
 import { resolveMoves } from './unitForm.ts';
 
@@ -99,14 +105,37 @@ function resolveFields(db: Db, fields: FieldEntry[]): FieldEntry[] {
 	});
 }
 
-export function saveNewEvent(db: Db, p: EventPayload): { id: number } | Refusal {
+/** What a new event does to reminders: the one it completes, and one it sets. */
+export type Plans = { completes: number | null; followUp: ReminderInput | null };
+export const NO_PLANS: Plans = { completes: null, followUp: null };
+
+export function parsePlans(form: FormData): Plans | Refusal {
+	const completes = Number(form.get('completes'));
+	const raw = form.get('followUp');
+	const followUp = raw ? parseReminder(JSON.parse(String(raw)) as Record<string, unknown>) : null;
+	if (followUp && 'error' in followUp) return followUp;
+	return { completes: Number.isInteger(completes) && completes > 0 ? completes : null, followUp };
+}
+
+export function saveNewEvent(
+	db: Db,
+	p: EventPayload,
+	plans: Plans = NO_PLANS
+): { id: number } | Refusal {
 	return savedUnlessRefused(db, () => {
 		const type = resolveType(db, p);
 		const fields = resolveFields(db, p.fields);
 		const moves = resolveMoves(db, p.moves);
-		return {
-			id: createEvent(db, p.objectIds, { ...p, fields, moves, typeId: type.id, fileIds: p.files })
-		};
+		const id = createEvent(db, p.objectIds, {
+			...p,
+			fields,
+			moves,
+			typeId: type.id,
+			fileIds: p.files
+		});
+		if (plans.completes !== null) dropFromReminder(db, plans.completes, p.objectIds);
+		if (plans.followUp) createReminder(db, p.objectIds, plans.followUp);
+		return { id };
 	});
 }
 

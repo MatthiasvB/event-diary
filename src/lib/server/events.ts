@@ -287,31 +287,39 @@ function ownsPart(db: Db, eventId: number, objectId: number): boolean {
 		.get(eventId, objectId);
 }
 
-// `where` is interpolated into SQL, so it only ever comes from the constructors below.
-type Selection = { where: string; param: string | number };
-const ofEvent = (id: number): Selection => ({ where: 'id = ?', param: id });
+// `where` and `reminders` are interpolated into SQL, so they only ever come from the
+// constructors below.
+type Selection = { where: string; reminders: string | null; param: string | number };
+const ofEvent = (id: number): Selection => ({ where: 'id = ?1', reminders: null, param: id });
 const ofObject = (id: number): Selection => ({
 	where: `id IN (SELECT event_id FROM event_objects WHERE object_id = ?1)
 		AND id NOT IN (SELECT event_id FROM event_objects WHERE object_id != ?1)`,
+	reminders: `id IN (SELECT reminder_id FROM reminder_objects WHERE object_id = ?1)
+		AND id NOT IN (SELECT reminder_id FROM reminder_objects WHERE object_id != ?1)`,
 	param: id
 });
-const ofType = (id: number): Selection => ({ where: 'type_id = ?', param: id });
-const ofCategory = (category: string): Selection => ({
-	where: `type_id IN (SELECT id FROM event_types
-		WHERE category_id = (SELECT id FROM categories WHERE name = ?))`,
-	param: category
+const ofType = (id: number): Selection => ({
+	where: 'type_id = ?1',
+	reminders: 'type_id = ?1',
+	param: id
 });
+const ofCategory = (category: string): Selection => {
+	const where = `type_id IN (SELECT id FROM event_types
+		WHERE category_id = (SELECT id FROM categories WHERE name = ?1))`;
+	return { where, reminders: where, param: category };
+};
 
-export type Impact = { events: number; files: number };
+export type Impact = { events: number; files: number; reminders: number };
 
-function impact(db: Db, { where, param }: Selection): Impact {
+function impact(db: Db, { where, reminders, param }: Selection): Impact {
 	return db
 		.prepare(
 			`WITH doomed AS (SELECT id FROM events WHERE ${where})
 			SELECT (SELECT count(*) FROM doomed) AS events,
 				(SELECT count(DISTINCT file_id) FROM event_files
 				WHERE event_id IN doomed AND file_id NOT IN (
-					SELECT file_id FROM event_files WHERE event_id NOT IN doomed)) AS files`
+					SELECT file_id FROM event_files WHERE event_id NOT IN doomed)) AS files,
+				(SELECT count(*) FROM reminders WHERE ${reminders ?? 'false'}) AS reminders`
 		)
 		.get(param) as Impact;
 }
@@ -320,7 +328,11 @@ function impact(db: Db, { where, param }: Selection): Impact {
  * Object attributes the events set fall back to their previous value by ON DELETE CASCADE.
  * Refused when units the events moved are needed later.
  */
-function deleteEvents(db: Db, { where, param }: Selection, then = () => {}): Refusal | null {
+function deleteEvents(
+	db: Db,
+	{ where, reminders, param }: Selection,
+	then = () => {}
+): Refusal | null {
 	const orphans = savedUnlessRefused(db, () => {
 		const before = (
 			db
@@ -331,6 +343,7 @@ function deleteEvents(db: Db, { where, param }: Selection, then = () => {}): Ref
 				.all(param) as { file_id: string }[]
 		).map((r) => r.file_id);
 		db.prepare(`DELETE FROM events WHERE ${where}`).run(param);
+		if (reminders) db.prepare(`DELETE FROM reminders WHERE ${reminders}`).run(param);
 		then();
 		return orphaned(db, before);
 	});

@@ -21,7 +21,8 @@
 			},
 			"impact": {
 				"events": 4,
-				"files": 0
+				"files": 0,
+				"reminders": 0
 			},
 			"properties": {
 				"Standort": [
@@ -156,7 +157,8 @@
 			},
 			"impact": {
 				"events": 2,
-				"files": 0
+				"files": 0,
+				"reminders": 0
 			},
 			"properties": {
 				"Standort": [
@@ -260,7 +262,8 @@
 			},
 			"impact": {
 				"events": 1,
-				"files": 0
+				"files": 0,
+				"reminders": 0
 			},
 			"properties": {},
 			"timeline": [
@@ -298,7 +301,8 @@
 			},
 			"impact": {
 				"events": 4,
-				"files": 5
+				"files": 5,
+				"reminders": 0
 			},
 			"properties": {
 				"Standort": [
@@ -433,7 +437,8 @@
 			"last": "2026-05-20",
 			"impact": {
 				"events": 1,
-				"files": 2
+				"files": 2,
+				"reminders": 0
 			}
 		},
 		{
@@ -445,7 +450,8 @@
 			"last": "2026-05-02",
 			"impact": {
 				"events": 1,
-				"files": 0
+				"files": 0,
+				"reminders": 0
 			}
 		},
 		{
@@ -466,7 +472,8 @@
 			"last": "2026-04-15",
 			"impact": {
 				"events": 3,
-				"files": 0
+				"files": 0,
+				"reminders": 0
 			}
 		},
 		{
@@ -483,7 +490,8 @@
 			"last": "2026-02-10",
 			"impact": {
 				"events": 2,
-				"files": 0
+				"files": 0,
+				"reminders": 0
 			}
 		},
 		{
@@ -500,7 +508,8 @@
 			"last": "2026-05-03",
 			"impact": {
 				"events": 1,
-				"files": 0
+				"files": 0,
+				"reminders": 0
 			}
 		},
 		{
@@ -517,7 +526,8 @@
 			"last": "2026-04-01",
 			"impact": {
 				"events": 1,
-				"files": 0
+				"files": 0,
+				"reminders": 0
 			}
 		},
 		{
@@ -539,7 +549,8 @@
 			"last": "2026-03-15",
 			"impact": {
 				"events": 2,
-				"files": 2
+				"files": 2,
+				"reminders": 0
 			}
 		},
 		{
@@ -551,22 +562,26 @@
 			"last": "2025-04-12",
 			"impact": {
 				"events": 1,
-				"files": 1
+				"files": 1,
+				"reminders": 0
 			}
 		}
 	],
 	"categories": {
 		"Haus": {
 			"events": 1,
-			"files": 0
+			"files": 0,
+			"reminders": 0
 		},
 		"Pflege": {
 			"events": 9,
-			"files": 2
+			"files": 2,
+			"reminders": 0
 		},
 		"Sonstiges": {
 			"events": 1,
-			"files": 1
+			"files": 1,
+			"reminders": 0
 		}
 	},
 	"photoType": "Sonstiges/Foto dokumentiert",
@@ -629,6 +644,7 @@
 			]
 		}
 	],
+	"reminders": [],
 	"propertyOrder": [
 		"Standort",
 		"Substrat",

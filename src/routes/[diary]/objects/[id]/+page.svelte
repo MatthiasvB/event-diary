@@ -7,6 +7,7 @@
 	import EventCard from '#lib/components/EventCard.svelte';
 	import Gallery from '#lib/components/Gallery.svelte';
 	import MoveUnits from '#lib/components/MoveUnits.svelte';
+	import PlannedReminders from '#lib/components/PlannedReminders.svelte';
 	import ObjectPicker from '#lib/components/ObjectPicker.svelte';
 	import { formatDate, relativeDays } from '#lib/format.ts';
 	import type { MoveRow, Place } from '#lib/domain/unitLedger.ts';
@@ -130,6 +131,14 @@
 	</header>
 
 	{#if object.notes}<p class="notes">{object.notes}</p>{/if}
+
+	<PlannedReminders
+		reminders={data.reminders}
+		objectId={object.id}
+		types={data.types}
+		categories={data.categories}
+		error={form?.error}
+	/>
 
 	{#if data.attrKeys.length}
 		<section>

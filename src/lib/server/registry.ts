@@ -15,8 +15,20 @@ export const LOCAL_USER = 'local';
 
 const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(', ');
 
+// See docs/adr/0009-reminders.md.
+const CALENDAR_FEEDS = `
+	CREATE TABLE calendar_feeds (
+		token_hash TEXT PRIMARY KEY,
+		diary_id TEXT NOT NULL REFERENCES diaries(id) ON DELETE CASCADE,
+		username TEXT NOT NULL,
+		alarm_time TEXT NOT NULL DEFAULT '09:00'
+			CHECK (alarm_time GLOB '[0-2][0-9]:[0-5][0-9]' AND alarm_time < '24:00'),
+		UNIQUE (diary_id, username)
+	);
+`;
+
 export const REGISTRY_SCHEMA: Schema = {
-	version: 4,
+	version: 5,
 	create: `
 	CREATE TABLE sessions (
 		token_hash TEXT PRIMARY KEY,
@@ -55,8 +67,10 @@ export const REGISTRY_SCHEMA: Schema = {
 		created_by TEXT NOT NULL,
 		expires_at INTEGER NOT NULL
 	);
+
+	${CALENDAR_FEEDS}
 	`,
-	migrations: {}
+	migrations: { 5: CALENDAR_FEEDS }
 };
 
 export function openRegistry(file: string): Db {
@@ -96,7 +110,15 @@ export function memberDiary(reg: Db, id: string, user: string): DiaryInfo | unde
 }
 
 // URL segments the app uses itself.
-const RESERVED = new Set(['login', 'logout', 'invite', 'share', 'manifest.webmanifest', '_app']);
+const RESERVED = new Set([
+	'login',
+	'logout',
+	'invite',
+	'share',
+	'calendar',
+	'manifest.webmanifest',
+	'_app'
+]);
 
 function newId(reg: Db, name: string): string {
 	const base =
@@ -216,4 +238,50 @@ export function acceptInvite(reg: Db, token: string, username: string): string |
 			.run(invite.diaryId, username, invite.role);
 		return invite.diaryId;
 	});
+}
+
+/** Replaces the user's earlier feed of the diary, whose address then stops working. */
+export function createCalendarFeed(reg: Db, diaryId: string, username: string): string {
+	const token = randomBytes(32).toString('base64url');
+	reg
+		.prepare(
+			`INSERT INTO calendar_feeds (token_hash, diary_id, username) VALUES (?, ?, ?)
+			ON CONFLICT (diary_id, username) DO UPDATE SET token_hash = excluded.token_hash`
+		)
+		.run(hash(token), diaryId, username);
+	return token;
+}
+
+export type CalendarFeed = { alarmTime: string };
+
+export function calendarFeed(reg: Db, diaryId: string, username: string): CalendarFeed | undefined {
+	return reg
+		.prepare(
+			'SELECT alarm_time AS alarmTime FROM calendar_feeds WHERE diary_id = ? AND username = ?'
+		)
+		.get(diaryId, username) as CalendarFeed | undefined;
+}
+
+export function setCalendarAlarm(reg: Db, diaryId: string, username: string, alarmTime: string) {
+	reg
+		.prepare('UPDATE calendar_feeds SET alarm_time = ? WHERE diary_id = ? AND username = ?')
+		.run(alarmTime, diaryId, username);
+}
+
+export function deleteCalendarFeed(reg: Db, diaryId: string, username: string) {
+	reg
+		.prepare('DELETE FROM calendar_feeds WHERE diary_id = ? AND username = ?')
+		.run(diaryId, username);
+}
+
+/** Only while its user may still read the diary. */
+export function calendarFeedDiary(
+	reg: Db,
+	token: string
+): { diary: DiaryInfo; feed: CalendarFeed } | undefined {
+	const row = reg
+		.prepare('SELECT diary_id, username, alarm_time FROM calendar_feeds WHERE token_hash = ?')
+		.get(hash(token)) as { diary_id: string; username: string; alarm_time: string } | undefined;
+	const diary = row && memberDiary(reg, row.diary_id, row.username);
+	return diary && { diary, feed: { alarmTime: row.alarm_time } };
 }

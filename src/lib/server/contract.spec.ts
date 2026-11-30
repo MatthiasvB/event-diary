@@ -3,6 +3,8 @@ import { formatTarget } from '../domain/associations.ts';
 import { formatDate } from '../format.ts';
 import { t } from '../i18n.ts';
 import { openDiary } from './diarySchema.ts';
+import { deleteType, objectImpact, typeImpact } from './events.ts';
+import { parseReminder } from './reminders.ts';
 import { Diary, UNASSIGNED, view, type EventEntry } from './testing/harness.ts';
 
 let d: Diary;
@@ -624,5 +626,117 @@ describe('stock', () => {
 		expect(() => d.delete('Ladegerät')).toThrow(/Eneloop/);
 		d.delete('Eneloop');
 		d.delete('Ladegerät');
+	});
+});
+
+describe('reminders', () => {
+	const reminders = () => view(d.db).reminders;
+	const rest = {
+		objects: ['A', 'B'],
+		type: 'Ruhephase',
+		date: '2026-11-01',
+		changes: { Standort: 'Keller' },
+		followUp: { type: 'Zurückstellen', due: '2026-12-15', note: 'ans Ostfenster' }
+	};
+	const back = { type: 'Zurückstellen', date: '2026-12-16', changes: { Standort: 'Ostfenster' } };
+
+	beforeEach(() => {
+		d.object('A', { properties: { Standort: 'Ostfenster' } });
+		d.object('B', { properties: { Standort: 'Ostfenster' } });
+	});
+
+	it('are set with an event, for its objects', () => {
+		d.record(rest);
+		expect(reminders()).toEqual([
+			{ type: 'Zurückstellen', due: '2026-12-15', note: 'ans Ostfenster', objects: ['A', 'B'] }
+		]);
+	});
+
+	it('are completed by recording their event, for the objects it is recorded for', () => {
+		d.record(rest);
+		d.record({ ...back, objects: ['A'], completes: 'Zurückstellen' });
+		expect(reminders().map((r) => r.objects)).toEqual([['B']]);
+		expect(timeline('A')[0].changes).toEqual([
+			{ key: 'Standort', value: 'Ostfenster', before: 'Keller', first: false }
+		]);
+
+		d.record({ ...back, objects: ['B'], completes: 'Zurückstellen' });
+		expect(reminders()).toEqual([]);
+	});
+
+	it('can be set again when completed', () => {
+		d.record(rest);
+		d.record({
+			...back,
+			objects: ['A', 'B'],
+			completes: 'Zurückstellen',
+			followUp: { type: 'Zurückstellen', due: '2027-12-15' }
+		});
+		expect(reminders()).toEqual([
+			{ type: 'Zurückstellen', due: '2027-12-15', note: '', objects: ['A', 'B'] }
+		]);
+	});
+
+	it('are moved for all their objects, and discarded for one', () => {
+		d.record(rest);
+		d.reschedule('A', 'Zurückstellen', '2027-01-10');
+		expect(reminders().map((r) => [r.due, r.objects])).toEqual([['2027-01-10', ['A', 'B']]]);
+		d.discard('A', 'Zurückstellen');
+		expect(reminders().map((r) => r.objects)).toEqual([['B']]);
+		d.discard('B', 'Zurückstellen');
+		expect(reminders()).toEqual([]);
+	});
+
+	it('go with their last object, and count as its own only then', () => {
+		d.remind('A', { type: 'Umtopfen', due: '2027-03-01' });
+		d.record(rest);
+		expect(objectImpact(d.db, d.objectId('A'))).toMatchObject({ reminders: 1 });
+		d.delete('A');
+		expect(reminders().map((r) => [r.type, r.objects])).toEqual([['Zurückstellen', ['B']]]);
+	});
+
+	it('follow their type into a merge, and are deleted with it', () => {
+		d.remind('A', { type: 'Dügen', category: 'Pflege', due: '2027-03-01' });
+		d.record({ objects: ['B'], type: 'Düngen', category: 'Pflege', date: '2026-10-01' });
+		d.rename({ kind: 'type' }, 'Dügen', 'Düngen');
+		expect(reminders().map((r) => r.type)).toEqual(['Pflege/Düngen']);
+
+		const id = d.typeId('Pflege/Düngen');
+		expect(typeImpact(d.db, id)).toEqual({ events: 1, files: 0, reminders: 1 });
+		expect(deleteType(d.db, id)).toBeNull();
+		expect(reminders()).toEqual([]);
+	});
+
+	it('are due on a day, or at a time, also counted from now', () => {
+		d.remind('A', { type: 'Gießen', due: '2026-11-02 18:30' });
+		d.remind('A', { type: 'Düngen', due: '2026-11-02' });
+		d.remind('A', { type: 'Umtopfen', due: '1mo 3d 6h' });
+		d.remind('A', { type: 'Schneiden', due: '2w' });
+		expect(reminders().map((r) => [r.type, r.due])).toEqual([
+			['Düngen', '2026-11-02'],
+			['Gießen', '2026-11-02 18:30'],
+			['Schneiden', '2026-11-13'],
+			['Umtopfen', '2026-12-03 16:00']
+		]);
+		d.reschedule('A', 'Gießen', '2026-11-05');
+		expect(reminders().find((r) => r.type === 'Gießen')?.due).toBe('2026-11-05');
+	});
+
+	it('need something to do and a real date', () => {
+		const due = { date: '2027-01-01', time: null };
+		expect(parseReminder({ typeName: ' ', due })).toEqual({ error: t.reminders.noType });
+		for (const bad of [
+			{ date: '2027-02-30', time: null },
+			{ date: '2027-01-01', time: '24:00' },
+			'2027-01-01'
+		]) {
+			expect(parseReminder({ typeName: 'Gießen', due: bad })).toEqual({
+				error: t.reminders.badDue
+			});
+		}
+		expect(() => d.record({ ...rest, followUp: { type: 'Gießen', due: 'morgen' } })).toThrow(
+			t.reminders.badDue
+		);
+		expect(reminders()).toEqual([]);
 	});
 });

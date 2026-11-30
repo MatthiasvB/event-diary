@@ -8,6 +8,9 @@
 	import MediaThumb from './MediaThumb.svelte';
 	import ObjectPicker from './ObjectPicker.svelte';
 	import UnitMoveFields from './UnitMoveFields.svelte';
+	import ReminderFields, { type ReminderDraft } from './ReminderFields.svelte';
+	import { typeCandidates as candidatesOfTypes } from './typeCandidates.ts';
+	import { formatDue } from '#lib/domain/reminders.ts';
 	import { formatDate, shiftDays, today } from '#lib/format.ts';
 	import { t } from '#lib/i18n.ts';
 	import { leaveFormOnRedirect } from '#lib/leaveForm.ts';
@@ -21,6 +24,7 @@
 		type FieldEntry,
 		type PropertyValue,
 		type RecordedField,
+		type Reminder,
 		type Vocabulary
 	} from '#lib/types.ts';
 
@@ -49,6 +53,8 @@
 		/** Opened for one object of a shared event: that object, and all of the event's. */
 		part?: { objectId: number; objectIds: number[] } | null;
 		photoMode?: boolean;
+		/** The reminder a new event completes. */
+		completes?: Pick<Reminder, 'id' | 'typeName' | 'category' | 'due'> | null;
 		error?: string;
 	};
 
@@ -64,6 +70,7 @@
 		edit = false,
 		part = null,
 		photoMode = false,
+		completes = null,
 		error
 	}: Props = $props();
 
@@ -90,6 +97,7 @@
 	let categoryChosen = $state(!!start.typeName);
 	let milestone = $state(false);
 	let applyToBatch = $state(false);
+	let followUp = $state<ReminderDraft | null>(null);
 	let exifDate = $state<string | null>(null);
 	let dateTouched = false;
 	let submitting = $state(false);
@@ -101,16 +109,7 @@
 	const type = $derived(named.find((ty) => ty.category === chosenCategory));
 	const isNewType = $derived(typeName.trim() !== '' && !type);
 	const mustChoose = $derived(named.length > 1 && !categoryChosen);
-	const typeCandidates = $derived(
-		Object.entries(Object.groupBy(vocab.types, (ty) => ty.name)).map(([value, types = []]) => ({
-			value,
-			count: types.reduce((n, ty) => n + ty.count, 0),
-			last: types.reduce<string | null>(
-				(l, ty) => (ty.last && (!l || ty.last > l) ? ty.last : l),
-				null
-			)
-		}))
-	);
+	const typeCandidates = $derived(candidatesOfTypes(vocab.types));
 
 	let lastName = start.typeName.trim();
 	$effect(() => {
@@ -220,6 +219,8 @@
 				only: part && !applyToBatch ? part.objectId : null
 			})
 		);
+		if (completes) formData.set('completes', String(completes.id));
+		if (followUp) formData.set('followUp', JSON.stringify(followUp));
 		return async (submitted) => {
 			await leave(submitted);
 			submitting = false;
@@ -228,6 +229,10 @@
 >
 	{#if photoMode}
 		<FileInput bind:files onexifdate={onExifDate} documents />
+	{/if}
+
+	{#if completes}
+		<p class="hint">🔔 {t.reminders.completing(completes.typeName, formatDue(completes.due))}</p>
 	{/if}
 
 	<div>
@@ -362,6 +367,36 @@
 		</fieldset>
 	{/if}
 
+	{#if !edit}
+		<fieldset class="stack">
+			<legend>{completes ? t.reminders.again : t.reminders.set}</legend>
+			{#if followUp}
+				<div class="reminder stack">
+					<ReminderFields bind:draft={followUp} types={vocab.types} categories={vocab.categories} />
+					<div>
+						<button type="button" class="small" onclick={() => (followUp = null)}
+							>{t.common.remove}</button
+						>
+					</div>
+				</div>
+			{:else}
+				<div>
+					<button
+						type="button"
+						class="small"
+						onclick={() =>
+							(followUp = {
+								typeName: completes?.typeName ?? '',
+								category: completes?.category ?? '',
+								due: null,
+								note: ''
+							})}>+ {t.reminders.add}</button
+					>
+				</div>
+			{/if}
+		</fieldset>
+	{/if}
+
 	{#if part}
 		{@const { objectId, objectIds: all } = part}
 		<label class="check"
@@ -423,6 +458,7 @@
 		border-radius: 10px;
 		background: var(--surface-2);
 	}
+	.reminder,
 	.new-type {
 		padding: 0.6rem;
 		border-radius: 10px;

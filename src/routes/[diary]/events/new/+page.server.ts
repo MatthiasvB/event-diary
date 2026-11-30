@@ -1,6 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { db } from '#lib/server/diary.ts';
-import { parseEventForm, saveNewEvent, validate } from '#lib/server/eventForm.ts';
+import { parseEventForm, parsePlans, saveNewEvent, validate } from '#lib/server/eventForm.ts';
+import { getReminder } from '#lib/server/reminders.ts';
 import { getEvent, lastFieldsByType } from '#lib/server/events.ts';
 import { photoType } from '#lib/server/eventTypes.ts';
 import { objectOptions, stockOptions } from '#lib/server/objectOptions.ts';
@@ -48,6 +49,17 @@ export const load: PageServerLoad = ({ url }) => {
 		};
 	}
 
+	const reminder = getReminder(d, Number(url.searchParams.get('reminder')));
+	if (reminder) {
+		initial = {
+			...initial,
+			objectIds: reminder.objects.map((o) => o.id).filter((id) => known.has(id)),
+			typeName: reminder.typeName,
+			category: reminder.category,
+			note: reminder.note
+		};
+	}
+
 	return {
 		objects,
 		stocks: stockOptions(d),
@@ -55,6 +67,14 @@ export const load: PageServerLoad = ({ url }) => {
 		lastFields: lastFieldsByType(d),
 		histories: allHistories(d),
 		initial,
+		completes: reminder
+			? {
+					id: reminder.id,
+					typeName: reminder.typeName,
+					category: reminder.category,
+					due: reminder.due
+				}
+			: null,
 		photoMode,
 		// Images shared from another app wait in the service worker's cache.
 		shared: url.searchParams.has('shared')
@@ -64,11 +84,14 @@ export const load: PageServerLoad = ({ url }) => {
 export const actions: Actions = {
 	save: async ({ request, params }) => {
 		const d = db();
-		const payload = parseEventForm(await request.formData(), d);
+		const form = await request.formData();
+		const payload = parseEventForm(form, d);
 		const error = validate(d, payload);
 		if (error) return fail(400, { error });
+		const plans = parsePlans(form);
+		if ('error' in plans) return fail(400, plans);
 
-		const saved = saveNewEvent(d, payload);
+		const saved = saveNewEvent(d, payload, plans);
 		if ('error' in saved) return fail(400, saved);
 		if (payload.objectIds.length === 1)
 			redirect(303, `/${params.diary}/objects/${payload.objectIds[0]}`);

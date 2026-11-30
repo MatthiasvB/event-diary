@@ -6,7 +6,15 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { migrateDb, openDb, transaction, type DataDirs, type Db, type Schema } from './db.ts';
 import { DIARY_SCHEMA, openDiary } from './diarySchema.ts';
 import { migrateAll } from './migrate.ts';
-import { createDiary, diaryFile, openRegistry, registryFile } from './registry.ts';
+import {
+	calendarFeedDiary,
+	createCalendarFeed,
+	createDiary,
+	diaryFile,
+	openRegistry,
+	REGISTRY_SCHEMA,
+	registryFile
+} from './registry.ts';
 
 let dirs: DataDirs;
 beforeEach(() => {
@@ -225,4 +233,41 @@ it('deletes an event once its last object is gone', () => {
 	expect(all(db, 'SELECT id FROM events')).toEqual([{ id: 1 }]);
 	db.exec('DELETE FROM event_objects WHERE object_id = 2');
 	expect(all(db, 'SELECT id FROM events')).toEqual([]);
+});
+
+it('adds reminders to a diary of version 16, which go with their last object', async () => {
+	const fixture = path.join(import.meta.dirname, 'testing', 'diary-v16.sql');
+	const file = oldDatabase(
+		path.join(dirs.dbDir, 'diaries', 'x.sqlite'),
+		fs.readFileSync(fixture, 'utf8')
+	);
+	await migrateDb(file, DIARY_SCHEMA, dirs);
+	const db = openDiary(file);
+	db.exec(`
+		INSERT INTO reminders (id, type_id, due) VALUES (1, 1, '2027-01-01');
+		INSERT INTO reminder_objects (reminder_id, object_id) VALUES (1, 1), (1, 2);`);
+	expect(() => db.exec('DELETE FROM event_types WHERE id = 1')).toThrow(/FOREIGN KEY/);
+	expect(() => db.exec("UPDATE reminders SET due_time = '24:00'")).toThrow(/CHECK/);
+	expect(() => db.exec("UPDATE reminders SET due_time = '9:30'")).toThrow(/CHECK/);
+	db.exec("UPDATE reminders SET due_time = '09:30'");
+	db.exec('DELETE FROM reminder_objects WHERE object_id = 1');
+	expect(all(db, 'SELECT id FROM reminders')).toEqual([{ id: 1 }]);
+	db.exec('DELETE FROM reminder_objects WHERE object_id = 2');
+	expect(all(db, 'SELECT id FROM reminders')).toEqual([]);
+	db.close();
+});
+
+it('adds calendar feeds to a registry of version 4, keeping its diaries', async () => {
+	const file = registryFile(dirs.dbDir);
+	const reg = openRegistry(file);
+	const id = createDiary(reg, 'Orchideen', 'objects', 'alice');
+	reg.exec('DROP TABLE calendar_feeds; PRAGMA user_version = 4');
+	reg.close();
+
+	await migrateDb(file, REGISTRY_SCHEMA, dirs);
+	const migrated = openRegistry(file);
+	expect(calendarFeedDiary(migrated, createCalendarFeed(migrated, id, 'alice'))).toMatchObject({
+		diary: { id }
+	});
+	migrated.close();
 });

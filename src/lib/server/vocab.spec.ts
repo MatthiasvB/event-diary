@@ -421,7 +421,7 @@ describe('deleting an object', () => {
 			fileIds: ['shared']
 		});
 
-		expect(objectImpact(db, 1)).toEqual({ events: 1, files: 1 });
+		expect(objectImpact(db, 1)).toEqual({ events: 1, files: 1, reminders: 0 });
 		deleteObject(db, 1);
 
 		expect(getObject(db, 1)).toBeUndefined();
@@ -462,11 +462,11 @@ describe('deleting event types and categories', () => {
 		const kept = createEvent(db, [1], { ...input, typeId: bloom.id, date: '2026-09-03' });
 		expect(currentAttrs(db).get(1)).toEqual({ Standort: 'Bad' });
 
-		expect(typeImpact(db, water.id)).toEqual({ events: 1, files: 0 });
+		expect(typeImpact(db, water.id)).toEqual({ events: 1, files: 0, reminders: 0 });
 		deleteType(db, water.id);
 		expect(getType(db, water.id)).toBeUndefined();
 
-		expect(categoryImpact(db, 'Pflege')).toEqual({ events: 1, files: 1 });
+		expect(categoryImpact(db, 'Pflege')).toEqual({ events: 1, files: 1, reminders: 0 });
 		deleteCategory(db, 'Pflege');
 		expect(getType(db, move.id)).toBeUndefined();
 		expect(currentAttrs(db).get(1)).toEqual({ Standort: 'Küche' });

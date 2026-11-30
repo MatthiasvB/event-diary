@@ -5,14 +5,27 @@ const n = (count: number, one: string, many: string) =>
 
 const quoted = (names: string[]) => names.map((name) => `„${name}“`).join(', ');
 
-const confirmWithEvents = (what: string, impact: { events: number; files: number }) =>
-	`${what} endgültig löschen?` +
-	(impact.events
-		? ` Dabei ${impact.events === 1 && !impact.files ? 'wird' : 'werden'} ${n(impact.events, 'Ereignis', 'Ereignisse')}` +
-			(impact.files ? ` und ${n(impact.files, 'Datei', 'Dateien')}` : '') +
-			' gelöscht.'
-		: '') +
-	' Das kann nicht rückgängig gemacht werden.';
+type Impact = { events: number; files: number; reminders: number };
+
+const listed = (parts: string[]) =>
+	parts.length > 1 ? `${parts.slice(0, -1).join(', ')} und ${parts.at(-1)}` : (parts[0] ?? '');
+
+const confirmWithEvents = (what: string, impact: Impact) => {
+	const counts = [
+		[impact.events, 'Ereignis', 'Ereignisse'],
+		[impact.files, 'Datei', 'Dateien'],
+		[impact.reminders, 'Erinnerung', 'Erinnerungen']
+	] as const;
+	const doomed = counts.filter(([count]) => count > 0);
+	const single = doomed.length === 1 && doomed[0][0] === 1;
+	return (
+		`${what} endgültig löschen?` +
+		(doomed.length
+			? ` Dabei ${single ? 'wird' : 'werden'} ${listed(doomed.map(([count, one, many]) => n(count, one, many)))} gelöscht.`
+			: '') +
+		' Das kann nicht rückgängig gemacht werden.'
+	);
+};
 
 export const t = {
 	nav: {
@@ -55,7 +68,8 @@ export const t = {
 		placeholder: 'JJJJ-MM-TT',
 		openCalendar: 'Kalender öffnen',
 		clear: 'Datum leeren',
-		invalid: 'Bitte ein gültiges Datum als JJJJ-MM-TT eingeben.'
+		invalid: 'Bitte ein gültiges Datum als JJJJ-MM-TT eingeben.',
+		invalidTime: 'Bitte eine Uhrzeit als HH:MM eingeben.'
 	},
 	login: {
 		title: 'Anmelden',
@@ -109,7 +123,7 @@ export const t = {
 		isCover: 'Titelbild',
 		deleteHint:
 			'Löschen entfernt das Objekt mit seiner ganzen Chronik und seinen Fotos und Dateien. Ist es nur nicht mehr da (z. B. abgegeben), setze es besser auf inaktiv: Dann bleibt seine Geschichte erhalten.',
-		confirmDelete: (name: string, impact: { events: number; files: number }) =>
+		confirmDelete: (name: string, impact: Impact) =>
 			confirmWithEvents(`„${name}“`, impact) +
 			'\n\nWenn das Objekt nur nicht mehr da ist: lieber abbrechen und auf inaktiv setzen.',
 		timeline: 'Chronik',
@@ -240,6 +254,56 @@ export const t = {
 		photoType: 'Foto dokumentiert',
 		photoTypeCategory: 'Sonstiges'
 	},
+	reminders: {
+		title: 'Erinnerungen',
+		due: 'Fällig',
+		soon: 'Demnächst',
+		planned: 'Geplant',
+		add: 'Erinnerung',
+		set: 'Erinnerung setzen',
+		again: 'Erneut erinnern',
+		what: 'Was ist zu tun?',
+		whatHint: 'Ein Ereignistyp, z. B. „Zurückstellen“. Beim Erledigen wird er erfasst.',
+		category: 'Kategorie',
+		chooseCategory: 'Welche Kategorie?',
+		on: 'Fällig',
+		duePlaceholder: 'z. B. 2026-09-14 oder 1mo 3d',
+		dueHelp:
+			'Ein Datum (2026-09-14), mit Uhrzeit (2026-09-14 18:00) oder eine Spanne ab jetzt: 1mo 3d 6h ist in einem Monat, drei Tagen und sechs Stunden. y Jahre, mo Monate, w Wochen, d Tage, h Stunden, m Minuten. Mit h oder m gibt es eine Uhrzeit.',
+		dueIs: (due: string) => `→ ${due}`,
+		inWeeks: (n: number) => (n === 1 ? 'in 1 Woche' : `in ${n} Wochen`),
+		note: 'Notiz',
+		complete: 'Erledigt …',
+		reschedule: 'Verschieben',
+		discard: 'Verwerfen',
+		confirmDiscard: (type: string) => `Erinnerung „${type}“ verwerfen?`,
+		alsoFor: (names: string[]) => `auch für ${names.join(', ')}`,
+		completing: (type: string, due: string) =>
+			`Erledigt die Erinnerung „${type}“ vom ${due} für die gewählten Objekte.`,
+		noType: 'Bitte angeben, was zu tun ist.',
+		badDue:
+			'Bitte ein Datum wie 2026-09-14, 2026-09-14 18:00 oder eine Spanne wie 1mo 3d 6h angeben.',
+		none: 'Nichts geplant.'
+	},
+	calendar: {
+		title: 'Kalender abonnieren',
+		hint: 'Mit einer privaten Adresse zeigt die Kalender-App auf dem Handy die Erinnerungen dieses Tagebuchs an und meldet sich, wenn sie fällig sind. Die App fragt die Adresse selbst regelmäßig ab, je nach App alle 15 Minuten bis einmal am Tag.',
+		alarm: 'Meldung um',
+		alarmHint:
+			'Für Erinnerungen ohne Uhrzeit, am Fälligkeitstag. Erinnerungen mit Uhrzeit melden sich zu ihrer Zeit.',
+		alarmSaved: 'Gespeichert. Die Kalender-App übernimmt es beim nächsten Abruf.',
+		apps: 'iPhone: Einstellungen → Kalender → Accounts → Kalenderabo hinzufügen. Android: z. B. mit der App ICSx⁵. Google Kalender lädt Abos nur selten neu.',
+		secret: 'Wer die Adresse kennt, kann die Erinnerungen lesen. Sie wird nur jetzt angezeigt.',
+		create: 'Adresse erzeugen',
+		renew: 'Neue Adresse erzeugen',
+		confirmRenew: 'Die bisherige Adresse funktioniert danach nicht mehr. Fortfahren?',
+		active: 'Ein Kalender-Abo ist eingerichtet.',
+		stop: 'Abo beenden',
+		confirmStop: 'Kalender-Abo beenden? Die Adresse funktioniert danach nicht mehr.',
+		open: 'Im Kalender öffnen',
+		copy: 'Kopieren',
+		copied: 'Kopiert.'
+	},
 	types: {
 		title: 'Ereignistypen',
 		edit: 'Ereignistyp bearbeiten',
@@ -254,16 +318,12 @@ export const t = {
 		renameHint: 'Umbenennen und Zusammenführen unter „Daten pflegen“.',
 		deleteHint:
 			'Löschen entfernt den Ereignistyp mit allen seinen Ereignissen und deren Fotos und Dateien. Eigenschaften, die diese Ereignisse gesetzt haben, fallen auf den vorherigen Wert zurück. Um ihn mit einem anderen Typ zusammenzulegen, stattdessen „Daten pflegen“ nutzen.',
-		confirmDelete: (name: string, impact: { events: number; files: number }) =>
+		confirmDelete: (name: string, impact: Impact) =>
 			confirmWithEvents(`Ereignistyp „${name}“`, impact),
 		categoryTaken: (name: string, category: string) =>
 			`In „${category || 'Ohne Kategorie'}“ gibt es „${name}“ schon. Zum Zusammenführen „Daten pflegen“ nutzen.`,
 		deleteCategory: 'Kategorie löschen',
-		confirmDeleteCategory: (
-			category: string,
-			types: number,
-			impact: { events: number; files: number }
-		) =>
+		confirmDeleteCategory: (category: string, types: number, impact: Impact) =>
 			confirmWithEvents(
 				`Kategorie „${category}“ mit ${n(types, 'Ereignistyp', 'Ereignistypen')}`,
 				impact

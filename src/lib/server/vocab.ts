@@ -217,6 +217,7 @@ function moveType(db: Db, source: TypeRow, name: string, categoryId: number | nu
 	const moved = db
 		.prepare('UPDATE events SET type_id = ? WHERE type_id = ?')
 		.run(target.id, source.id);
+	db.prepare('UPDATE reminders SET type_id = ? WHERE type_id = ?').run(target.id, source.id);
 	db.prepare('UPDATE OR IGNORE overview_column_types SET type_id = ? WHERE type_id = ?').run(
 		target.id,
 		source.id

@@ -19,6 +19,12 @@ These need changes on the server, so they wait:
   - A diary has exactly one owner.
   - No second owner, no ownership transfer.
   - The owner can't leave.
+- **Recurring care intervals:** "every 14 days" for an event type and an object, due counted
+  from the type's last event. Nothing would be stored per occurrence.
+- **Follow-ups on event types:** an event type could propose its next reminder, e.g.
+  _In Ruhephase_ → _Zurückstellen_ in six weeks.
+- **Web Push:** real notifications would need push subscriptions and a timer that runs a
+  one-shot sender. The calendar feed covers this for now.
 - **Overview columns:** without saved settings there are none (the plant-specific defaults were removed). A neutral default might help new diaries.
 
 ## Workarounds

@@ -34,6 +34,10 @@ export function isValidDate(s: string): boolean {
 	return date.getFullYear() === y && date.getMonth() === mo - 1 && date.getDate() === d;
 }
 
+export function isValidTime(s: string): boolean {
+	return /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+}
+
 /**
  * Formats digits typed year first into YYYY-MM-DD while typing: "2026102" → "2026-10-2".
  * A month digit above 1 or a day digit above 3 can only be a single digit and is padded:

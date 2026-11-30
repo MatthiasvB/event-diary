@@ -20,6 +20,14 @@ import { stockOptions, unitsHeldBy } from '#lib/server/objectOptions.ts';
 import { movesOf } from '#lib/server/units.ts';
 import { removeMove, saveMove } from '#lib/server/unitForm.ts';
 import { today } from '#lib/format.ts';
+import {
+	createReminder,
+	dropFromReminder,
+	listReminders,
+	parseDueField,
+	parseReminder,
+	rescheduleReminder
+} from '#lib/server/reminders.ts';
 import { t } from '#lib/i18n.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -38,6 +46,7 @@ export const load: PageServerLoad = ({ params }) => {
 	const associations = associationKeys(d);
 	const current = currentAttrs(d);
 	const stocks = stockOptions(d);
+	const vocab = vocabulary(d);
 	const units = object.stock
 		? {
 				kind: 'stock' as const,
@@ -64,7 +73,10 @@ export const load: PageServerLoad = ({ params }) => {
 		attrKeys: sortProperties(d, Object.keys(history)),
 		events: listEvents(d, { objectId: object.id, limit: 5000 }),
 		lastDates: columns.map((c, i) => ({ label: c.label, date: stats?.columns[i] ?? null })),
-		values: vocabulary(d).values
+		values: vocab.values,
+		types: vocab.types,
+		categories: vocab.categories,
+		reminders: listReminders(d, object.id)
 	};
 };
 
@@ -103,6 +115,24 @@ export const actions: Actions = {
 		if (!Number.isInteger(id) || id <= 0) return fail(400);
 		const refused = removeMove(db(), objectOr404(params.id).id, id);
 		if (refused) return fail(400, refused);
+	},
+	addReminder: async ({ request, params }) => {
+		const raw = String((await request.formData()).get('reminder') ?? '{}');
+		const input = parseReminder(JSON.parse(raw) as Record<string, unknown>);
+		if ('error' in input) return fail(400, input);
+		createReminder(db(), [objectOr404(params.id).id], input);
+	},
+	reschedule: async ({ request }) => {
+		const form = await request.formData();
+		const id = Number(form.get('id'));
+		const due = parseDueField(JSON.parse(String(form.get('due') ?? 'null')));
+		if (!Number.isInteger(id) || !due) return fail(400, { error: t.reminders.badDue });
+		rescheduleReminder(db(), id, due);
+	},
+	discardReminder: async ({ request, params }) => {
+		const id = Number((await request.formData()).get('id'));
+		if (!Number.isInteger(id) || id <= 0) return fail(400);
+		dropFromReminder(db(), id, [objectOr404(params.id).id]);
 	},
 	setInitial: async ({ request, params }) => {
 		const form = await request.formData();

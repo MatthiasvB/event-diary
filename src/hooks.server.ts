@@ -8,6 +8,10 @@ import { LOCAL_USER, memberDiary, registry } from '#lib/server/registry.ts';
 import { t } from '#lib/i18n.ts';
 
 const PUBLIC_PATHS = new Set(['/login', '/manifest.webmanifest']);
+// Calendar apps can't log in. The address itself is the secret.
+const PUBLIC_ROUTES = new Set(['/calendar/[token].ics']);
+// A viewer's own calendar subscription is not part of the diary.
+const OWN_ROUTES = new Set(['/[diary]/calendar']);
 const READ_METHODS = new Set(['GET', 'HEAD']);
 
 export const init: ServerInit = () => migrateAll(config);
@@ -32,14 +36,20 @@ const authorize: Handle = async ({ event, resolve }) => {
 
 	event.locals.user = sessionUser(event.cookies.get(SESSION_COOKIE));
 	const path = event.url.pathname;
-	if (!event.locals.user && !PUBLIC_PATHS.has(path)) {
+	const route = event.route.id ?? '';
+	if (!event.locals.user && !PUBLIC_PATHS.has(path) && !PUBLIC_ROUTES.has(route)) {
 		const next = path + event.url.search;
 		redirect(303, next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`);
 	}
 	// Viewers may read a diary but not change it. Every change is a POST inside the
 	// diary, so this one check covers all of them.
 	const diary = event.params.diary;
-	if (diary && event.locals.user && !READ_METHODS.has(event.request.method)) {
+	if (
+		diary &&
+		event.locals.user &&
+		!READ_METHODS.has(event.request.method) &&
+		!OWN_ROUTES.has(route)
+	) {
 		if (memberDiary(registry(), diary, event.locals.user)?.role === 'viewer') {
 			error(403, t.errors.forbidden);
 		}

@@ -64,6 +64,19 @@ export type PropertyValue = { id: number; key: string; value: string } & (
 
 export type EventObject = { id: number; name: string };
 
+/** A day, or a time of day on it, as local wall-clock time. */
+export type Due = { date: string; time: string | null };
+
+/** A planned event. `objects` has at least one, in the order of their names. */
+export type Reminder = {
+	id: number;
+	typeName: string;
+	category: string | null;
+	due: Due;
+	note: string;
+	objects: EventObject[];
+};
+
 export type StockMove = UnitMove & { event: { id: number; typeName: string } | null };
 export type EventUnitMove = { stock: EventObject; quantity: number } & Kinded<EventObject>;
 

@@ -35,6 +35,7 @@
 			histories={data.histories}
 			initial={data.initial}
 			photoMode={data.photoMode}
+			completes={data.completes}
 			bind:files
 			error={form?.error}
 		/>

@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { canEdit, diaryId, photoUrl } from '#lib/paths.ts';
 	import { resolve } from '$app/paths';
-	import { formatDate, relativeDays } from '#lib/format.ts';
+	import { formatDate, relativeDays, today } from '#lib/format.ts';
+	import { agenda, dueLabel, dueState, formatDue, nextReminders } from '#lib/domain/reminders.ts';
 	import { dropFiles } from '#lib/dropFiles.ts';
 	import { isMedia } from '#lib/files.ts';
 	import TextInput from '#lib/components/TextInput.svelte';
@@ -61,6 +62,12 @@
 			.filter(Boolean)
 			.join(' · ');
 
+	const now = today();
+	const upcoming = $derived(agenda(data.reminders, now));
+	const nextReminder = $derived(nextReminders(data.reminders));
+	const objectHref = (id: number) =>
+		resolve('/[diary]/objects/[id]', { diary: diaryId(), id: String(id) });
+
 	function addFilter() {
 		if (newKey) attrFilters = [...attrFilters, { key: newKey, value: '' }];
 		newKey = '';
@@ -77,6 +84,36 @@
 		>
 	{/if}
 </div>
+
+{#each [{ title: t.reminders.due, list: upcoming.due }, { title: t.reminders.soon, list: upcoming.soon }] as { title, list } (title)}
+	{#if list.length}
+		<section class="agenda">
+			<h2>{title}</h2>
+			<ul class="stack">
+				{#each list as r (r.id)}
+					<li class="card {dueState(r.due, now)}">
+						<div class="grow">
+							<strong>{r.typeName}</strong>
+							<span class="when small" title={formatDue(r.due)}>{dueLabel(r.due, now)}</span>
+							<div class="small">
+								{#each r.objects as o, i (o.id)}{#if i},
+									{/if}<a href={objectHref(o.id)}>{o.name}</a>{/each}
+							</div>
+							{#if r.note}<div class="muted small">{r.note}</div>{/if}
+						</div>
+						{#if canEdit()}
+							<a
+								class="button small"
+								href={resolve(`/[diary]/events/new?reminder=${r.id}`, { diary: diaryId() })}
+								>{t.reminders.complete}</a
+							>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+{/each}
 
 <div class="search">
 	<TextInput
@@ -135,10 +172,11 @@
 
 <ul class="grid">
 	{#each shown as p (p.id)}
+		{@const reminder = nextReminder.get(p.id)}
 		<li>
 			<a
 				class="card object"
-				href={resolve('/[diary]/objects/[id]', { diary: diaryId(), id: String(p.id) })}
+				href={objectHref(p.id)}
 				{@attach canEdit() &&
 					dropFiles((files) => openPhotoEvent(files.map(uncropped), p.id), isMedia)}
 			>
@@ -151,6 +189,13 @@
 					<strong>{p.name}</strong>
 					{#if !p.active}<span class="badge">{t.objects.inactive}</span>{/if}
 					{#if p.stockCount !== null}<span class="badge">{t.units.count(p.stockCount)}</span>{/if}
+					{#if reminder}
+						<span
+							class="small reminder {dueState(reminder.due, now)}"
+							title={formatDue(reminder.due)}
+							>🔔 {reminder.typeName} · {dueLabel(reminder.due, now)}</span
+						>
+					{/if}
 					<dl class="small">
 						{#each data.columns as label, i (label)}
 							{@const date = p.stats.columns[i]}
@@ -170,6 +215,35 @@
 </ul>
 
 <style>
+	.agenda {
+		margin-bottom: 1rem;
+	}
+	.agenda h2 {
+		margin: 0 0 0.4rem;
+	}
+	.agenda ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		gap: 0.4rem;
+	}
+	.agenda li {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		padding: 0.5rem 0.6rem;
+	}
+	.when {
+		margin-left: 0.4rem;
+		color: var(--muted);
+	}
+	.overdue .when,
+	.today .when,
+	.reminder.overdue,
+	.reminder.today {
+		color: var(--accent);
+		font-weight: 600;
+	}
 	.search {
 		position: sticky;
 		top: var(--sticky-top);

@@ -5,7 +5,13 @@ import { isFirstChange } from '../../domain/propertyHistory.ts';
 import { TEXT, type FieldKind, type NameChoice } from '../../fieldKinds.ts';
 import type { DiaryEvent, ValueCandidate } from '../../types.ts';
 import type { Db } from '../db.ts';
-import { parseEventForm, saveEditedEvent, saveNewEvent, validate } from '../eventForm.ts';
+import {
+	parseEventForm,
+	parsePlans,
+	saveEditedEvent,
+	saveNewEvent,
+	validate
+} from '../eventForm.ts';
 import {
 	categoryImpact,
 	deleteEvent,
@@ -35,6 +41,16 @@ import { allHoldings, movesOf } from '../units.ts';
 import { unitsHeldBy } from '../objectOptions.ts';
 import type { MoveRow } from '../../domain/unitLedger.ts';
 import { rename, vocabulary, type ValueKind } from '../vocab.ts';
+import {
+	createReminder,
+	dropFromReminder,
+	listReminders,
+	parseDueField,
+	parseReminder,
+	rescheduleReminder
+} from '../reminders.ts';
+import { formatDue, parseDue } from '../../domain/reminders.ts';
+import { t } from '../../i18n.ts';
 
 /** A plain value keeps the value before the change as it is. `before: null` means not recorded. */
 export type Change = string | { value: string; before: string | null };
@@ -55,7 +71,13 @@ export type EventEntry = {
 	withoutSuggestions?: string[];
 	moves?: UnitsEntry[];
 	files?: string[];
+	/** The type of a reminder of the first object that the event completes. */
+	completes?: string;
+	followUp?: ReminderEntry;
 };
+
+/** `due` as typed into the form, which resolves it before sending. */
+export type ReminderEntry = { type: string; category?: string; due: string; note?: string };
 
 /** Units of a stock, by the names of the objects they come from and go to. */
 export type UnitsEntry = {
@@ -111,7 +133,8 @@ const typeLabel = (category: string | null, name: string) =>
 export class Diary {
 	constructor(
 		readonly db: Db,
-		readonly today = '2026-10-30'
+		readonly today = '2026-10-30',
+		readonly now = new Date(`${today}T10:00`)
 	) {}
 
 	objectId(name: string): number {
@@ -179,7 +202,14 @@ export class Diary {
 	}
 
 	record(entry: EventEntry): number {
-		const saved = saveNewEvent(this.db, this.eventForm(entry, null));
+		const form = new FormData();
+		if (entry.completes) {
+			form.set('completes', String(this.reminderId(entry.objects[0], entry.completes)));
+		}
+		if (entry.followUp) form.set('followUp', JSON.stringify(this.reminderForm(entry.followUp)));
+		const plans = parsePlans(form);
+		if ('error' in plans) throw new Error(plans.error);
+		const saved = saveNewEvent(this.db, this.eventForm(entry, null), plans);
 		if ('error' in saved) throw new Error(saved.error);
 		return saved.id;
 	}
@@ -219,6 +249,33 @@ export class Diary {
 	delete(object: string) {
 		const refused = deleteObject(this.db, this.objectId(object));
 		if (refused) throw new Error(refused.error);
+	}
+
+	/** A reminder of the object, by its type, as the object's page lists it. */
+	reminderId(object: string, type: string): number {
+		const reminder = listReminders(this.db, this.objectId(object)).find(
+			(r) => typeLabel(r.category, r.typeName) === type
+		);
+		if (!reminder) throw new Error(`No reminder ${type} of ${object}`);
+		return reminder.id;
+	}
+
+	/** As the object's page adds one. */
+	remind(object: string, entry: ReminderEntry) {
+		const input = parseReminder(this.reminderForm(entry));
+		if ('error' in input) throw new Error(input.error);
+		createReminder(this.db, [this.objectId(object)], input);
+	}
+
+	reschedule(object: string, type: string, due: string) {
+		const parsed = parseDueField(this.resolve(due));
+		if (!parsed) throw new Error(t.reminders.badDue);
+		rescheduleReminder(this.db, this.reminderId(object, type), parsed);
+	}
+
+	/** From the object's page, which drops only that object. */
+	discard(object: string, type: string) {
+		dropFromReminder(this.db, this.reminderId(object, type), [this.objectId(object)]);
 	}
 
 	/** As the holder's page adds objects to it. */
@@ -324,6 +381,20 @@ export class Diary {
 			form.append('attrChoice', json(choiceFor(entry, key)));
 		}
 		return form;
+	}
+
+	/** What the form's due input holds for the text, counting spans from `now`. */
+	private resolve(due: string) {
+		return parseDue(due, this.now);
+	}
+
+	private reminderForm(entry: ReminderEntry) {
+		return {
+			typeName: entry.type,
+			category: entry.category ?? '',
+			due: this.resolve(entry.due),
+			note: entry.note ?? ''
+		};
 	}
 
 	private moveRow({ stock, quantity, from, to }: UnitsEntry): MoveRow {
@@ -509,6 +580,12 @@ export function view(db: Db) {
 				.sort(([a], [b]) => a.localeCompare(b))
 		),
 		columns: columns.map((c) => ({ label: c.label, types: c.typeIds.map(typeOf) })),
+		reminders: listReminders(db).map((r) => ({
+			type: typeLabel(r.category, r.typeName),
+			due: formatDue(r.due),
+			note: r.note,
+			objects: r.objects.map((o) => o.name)
+		})),
 		propertyOrder: sortProperties(db, [...propertyKeys(db)]),
 		kinds: Object.fromEntries(Object.entries(kinds).sort(([a], [b]) => a.localeCompare(b))),
 		withoutSuggestions: withoutSuggestions(db),
