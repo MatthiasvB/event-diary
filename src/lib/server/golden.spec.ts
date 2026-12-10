@@ -1,11 +1,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { migrateDb } from './db.ts';
 import { DIARY_SCHEMA, openDiary } from './diarySchema.ts';
-import { Diary, dump, view } from './testing/harness.ts';
+import { Diary, dump, view, writeDatabase } from './testing/harness.ts';
 import { buildScenario } from './testing/scenario.ts';
 
 const TESTING = path.join(import.meta.dirname, 'testing');
@@ -28,10 +27,7 @@ describe.each(FIXTURES)('the scenario kept as %s', (fixture) => {
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'event-diary-'));
 		try {
 			const file = path.join(dir, 'db', 'diary.sqlite');
-			fs.mkdirSync(path.dirname(file));
-			const old = new DatabaseSync(file);
-			old.exec(fs.readFileSync(path.join(TESTING, fixture), 'utf8'));
-			old.close();
+			writeDatabase(file, fs.readFileSync(path.join(TESTING, fixture), 'utf8'));
 			await migrateDb(file, DIARY_SCHEMA, {
 				dbDir: path.dirname(file),
 				preMigrationDir: path.join(dir, 'pre-migration')

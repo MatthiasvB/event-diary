@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { fieldsFor } from '../../domain/eventFields.ts';
 import { formatTarget, targetName } from '../../domain/associations.ts';
 import { isFirstChange } from '../../domain/propertyHistory.ts';
 import { TEXT, type FieldKind, type NameChoice } from '../../fieldKinds.ts';
 import type { DiaryEvent, ValueCandidate } from '../../types.ts';
-import type { Db } from '../db.ts';
+import { transaction, type Db } from '../db.ts';
 import {
 	parseEventForm,
 	parsePlans,
@@ -631,4 +634,18 @@ export function dump(db: Db): string {
 		`PRAGMA user_version = ${user_version};`,
 		''
 	].join('\n');
+}
+
+/**
+ * One transaction, so the time it takes doesn't depend on how fast the disk syncs. Foreign keys
+ * are off from the start because SQLite ignores the fixture's own pragma inside a transaction.
+ */
+export function writeDatabase(file: string, sql: string) {
+	fs.mkdirSync(path.dirname(file), { recursive: true });
+	const db = new DatabaseSync(file, { enableForeignKeyConstraints: false });
+	try {
+		transaction(db, () => db.exec(sql));
+	} finally {
+		db.close();
+	}
 }

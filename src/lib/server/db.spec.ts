@@ -15,6 +15,7 @@ import {
 	REGISTRY_SCHEMA,
 	registryFile
 } from './registry.ts';
+import { writeDatabase } from './testing/harness.ts';
 
 let dirs: DataDirs;
 beforeEach(() => {
@@ -29,10 +30,7 @@ afterEach(() => {
 });
 
 function oldDatabase(file: string, sql: string): string {
-	fs.mkdirSync(path.dirname(file), { recursive: true });
-	const db = new DatabaseSync(file);
-	db.exec(sql);
-	db.close();
+	writeDatabase(file, sql);
 	return file;
 }
 
